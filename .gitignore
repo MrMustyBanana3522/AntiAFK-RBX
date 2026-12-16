@@ -25,3 +25,13 @@ AntiAFK-RBX.vcxproj.user
 .dev/
 .zed/
 .wiki/
+# Build output
+/x64/
+/AntiAFK-RBX/
+*.pdb
+
+# Personal and local files
+*.user
+*.patch
+.env
+AntiAFK-RBX-settings.json
