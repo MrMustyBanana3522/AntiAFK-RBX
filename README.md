@@ -8,11 +8,11 @@ An unofficial fork of [AntiAFK-RBX](https://github.com/Agzes/AntiAFK-RBX) by Agz
 - Optional **Skip Anti-AFK on Home Menu** setting. It skips anti-AFK actions when the Roblox client is detected on the home screen. If the state cannot be determined, actions continue as usual. Skipped actions appear in the Activity log. Best with one Roblox window.
 - A minimize button. The window close button exits AntiAFK-RBX completely instead of minimizing it to the tray.
 
-Both new settings were added by MrMustyBanana.
+Both new settings were added by MustySHH.
 
 ## Download
 
-See [Releases](https://github.com/MrMustyBanana3522/AntiAFK-RBX/releases) for downloads.
+See [Releases](https://github.com/Musty3522/AntiAFK-RBX/releases) for downloads.
 
 > If AntiAFK-RBX reports a missing Microsoft C++ runtime DLL at startup, install the [Microsoft Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe) (x64).
 
