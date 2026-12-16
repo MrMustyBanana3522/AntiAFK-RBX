@@ -1,4 +1,4 @@
-﻿# AntiAFK-RBX (unofficial fork)
+# AntiAFK-RBX (unofficial fork)
 
 An unofficial fork of [AntiAFK-RBX](https://github.com/Agzes/AntiAFK-RBX) by Agzes, based on v4.1.0. Not affiliated with Agzes or Roblox.
 
@@ -13,6 +13,8 @@ Both new settings were added by MrMustyBanana.
 ## Download
 
 See [Releases](https://github.com/MrMustyBanana3522/AntiAFK-RBX/releases) for downloads.
+
+> If AntiAFK-RBX reports a missing Microsoft C++ runtime DLL at startup, install the [Microsoft Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe) (x64).
 
 ## Build
 
