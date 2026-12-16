@@ -33,3 +33,5 @@ Anti-AFK tools may break Roblox's rules. Use at your own risk.
 ## Credits and license
 
 Original project by Agzes. MIT License; see [LICENSE](LICENSE).
+
+<p align="center">Claude.</p>
