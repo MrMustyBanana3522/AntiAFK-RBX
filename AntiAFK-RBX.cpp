@@ -2565,7 +2565,7 @@ LRESULT CALLBACK AboutWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         POINT pt = { LOWORD(lParam), HIWORD(lParam) };
         if (PtInRect(&pData->githubButtonRect, pt))
         {
-            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/Musty3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
             return 0;
         }
         if (PtInRect(&pData->sourceforgeButtonRect, pt))
@@ -2581,7 +2581,7 @@ LRESULT CALLBACK AboutWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         if (PtInRect(&pData->updateButtonRect, pt))
         {
             if (pData->updateCheckState == 2) {
-                ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
+                ShellExecute(NULL, L"open", L"https://github.com/Musty3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
             } else if (pData->updateCheckState != 1) {
                 pData->updateCheckState = 1;
                 pData->updateButtonText = L"Checking...";
@@ -12429,7 +12429,7 @@ std::wstring GetDiscordCompactVersionLabel()
 
 std::wstring GetGithubRepoUrl()
 {
-    return L"https://github.com/MrMustyBanana3522/AntiAFK-RBX";
+    return L"https://github.com/Musty3522/AntiAFK-RBX";
 }
 
 std::wstring GetDiscordAuthorIconUrl()
@@ -19192,7 +19192,7 @@ LRESULT CALLBACK TutorialWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             return 0;
         }
         if (PtInRect(&pData->githubLinkRect, pt)) {
-            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX/issues/new", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/Musty3522/AntiAFK-RBX/issues/new", NULL, NULL, SW_SHOWNORMAL);
             return 0;
         }
         if (PtInRect(&pData->helpDemoRect, pt)) {
@@ -19223,7 +19223,7 @@ LRESULT CALLBACK TutorialWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         switch (LOWORD(wParam))
         {
         case ID_LINKGITHUB:
-            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/Musty3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
             break;
         case ID_LINKWIKI_TUTORIAL:
             ShellExecute(NULL, L"open", L"https://github.com/Agzes/AntiAFK-RBX/wiki/User-Safe-Mode", NULL, NULL, SW_SHOWNORMAL);
@@ -23306,11 +23306,11 @@ title = L"CPU Limit %";
             return;
         }
         if (pData->alphaInfoLinkRect.right > 0 && PtInRect(&pData->alphaInfoLinkRect, pt)) {
-            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX/releases/", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/Musty3522/AntiAFK-RBX/releases/", NULL, NULL, SW_SHOWNORMAL);
             return;
         }
         if (pData->alphaInfoGitHubLinkRect.right > 0 && PtInRect(&pData->alphaInfoGitHubLinkRect, pt)) {
-            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/Musty3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
             return;
         }
         if (pData->alphaInfoDiscordLinkRect.right > 0 && PtInRect(&pData->alphaInfoDiscordLinkRect, pt)) {
@@ -23318,7 +23318,7 @@ title = L"CPU Limit %";
             return;
         }
         if (pData->alphaInfoReleasesLinkRect.right > 0 && PtInRect(&pData->alphaInfoReleasesLinkRect, pt)) {
-            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX/releases/", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/Musty3522/AntiAFK-RBX/releases/", NULL, NULL, SW_SHOWNORMAL);
             return;
         }
         if (pData->alphaInfoSupportLinkRect.right > 0 && PtInRect(&pData->alphaInfoSupportLinkRect, pt)) {
@@ -24347,7 +24347,7 @@ title = L"CPU Limit %";
                 else if (targetAct == 14) { ShellExecuteW(NULL, L"open", L"https://agzes.github.io/wiki/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL); }
                 else if (targetAct == 15) { ShellExecuteW(NULL, L"open", L"https://agzes.github.io/donate", NULL, NULL, SW_SHOWNORMAL); }
                 else if (targetAct == 16) { ShellExecuteW(NULL, L"open", L"https://agzes.github.io/go/to/discord", NULL, NULL, SW_SHOWNORMAL); }
-                else if (targetAct == 17) { ShellExecuteW(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL); }
+                else if (targetAct == 17) { ShellExecuteW(NULL, L"open", L"https://github.com/Musty3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL); }
                 else if (targetAct == 18) { PostMessage(g_hwnd, WM_COMMAND, ID_TOGGLE_MINI_WIDGET, 0); }
                 else if (targetAct == 19) { PostMessage(g_hwnd, WM_COMMAND, ID_SCREEN_SAVER, 0); }
                 else if (targetAct == 20) { PostMessage(g_hwnd, WM_COMMAND, ID_WHATS_NEW, 0); }
@@ -32131,7 +32131,7 @@ pData->resetSettingsButtonRect = { 0, clientRect.bottom - startBtnH - disclaimer
                 else if (targetAct == 14) { ShellExecuteW(NULL, L"open", L"https://agzes.github.io/wiki/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL); }
                 else if (targetAct == 15) { ShellExecuteW(NULL, L"open", L"https://agzes.github.io/donate", NULL, NULL, SW_SHOWNORMAL); }
                 else if (targetAct == 16) { ShellExecuteW(NULL, L"open", L"https://agzes.github.io/go/to/discord", NULL, NULL, SW_SHOWNORMAL); }
-                else if (targetAct == 17) { ShellExecuteW(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL); }
+                else if (targetAct == 17) { ShellExecuteW(NULL, L"open", L"https://github.com/Musty3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL); }
                 else if (targetAct == 18) { PostMessage(g_hwnd, WM_COMMAND, ID_TOGGLE_MINI_WIDGET, 0); }
                 else if (targetAct == 19) { PostMessage(g_hwnd, WM_COMMAND, ID_SCREEN_SAVER, 0); }
                 else if (targetAct == 20) { PostMessage(g_hwnd, WM_COMMAND, ID_WHATS_NEW, 0); }
@@ -36236,7 +36236,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         case ID_LINKGITHUB:
         case ID_UPDATE_AVAILABLE:
         {
-            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/Musty3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
             break;
         }
         case ID_OPEN_ANNOUNCEMENT:
