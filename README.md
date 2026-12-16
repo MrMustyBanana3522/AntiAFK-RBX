@@ -1,25 +1,33 @@
-<div align="center">
+﻿# AntiAFK-RBX (unofficial fork)
 
-⚠️ **WARNING:** AntiAFK-RBX has NO official website, only [GitHub](https://github.com/Agzes/AntiAFK-RBX) and [SourceForge](https://sourceforge.net/projects/antiafk-rbx/). <br> Download ONLY from official sources. See [Issue #32](https://github.com/Agzes/AntiAFK-RBX/issues/32) for details and VirusTotal verification. ❤️
+An unofficial fork of [AntiAFK-RBX](https://github.com/Agzes/AntiAFK-RBX) by Agzes, based on v4.1.0. Not affiliated with Agzes or Roblox.
 
-<p align="center" width="100%">
-    <a href="https://agzes.github.io/go/to/discord"><img src="ReadME/discord-server.png" alt="Join Discord Server" style="width:45%; min-width:190px; max-width:500px;"></a>
-    <a href="https://github.com/Agzes/AntiAFK-RBX/releases/download/v.4.1.0/AntiAFK-RBX.v.4.1.0.exe"><img src="ReadME/download.png" alt="Download Now (v.4.1.0)" style="width:45%; min-width:190px; max-width:500px;"></a>
-  <br>
-    <img src="ReadME/V4.1.0-Main.png" alt="AntiAFK-RBX by Agzes v.4.1.0, UI, Features: Lightweight, Fully Customizable, Clean Dark Theme, Free, Stable, Portable, Fast & Responsive, Unique 'User-Safe' feature, Custom Games Support, FPS (CPU) Limiter, Safe To Use, Multi-Instance, Background/Stealth Mode, Low Resource Usage, All-in-One Utility, Non-intrusive, Tray Mode, Window Management, Bloxstrap/Fishstrap integration, WebHook, Regular Updates, Auto-Mute, Easy to use, Live Statistics, Open-Source, Auto-Reconnect, Grid Snap, Macros System, Status Bar, Launch Arguments, Auto-Start, RAM Cleaner, Simple Mode, Delay Control, Instance Manager, UI Customization, Ad-Free, Screen Saver, Native C++ & WinAPI and more...">
-  <br>
-    <a href="https://github.com/Agzes/AntiAFK-RBX/issues/new?template=feature_request.md"><img src="ReadME/ideas.png" alt="Got ideas to add?" style="width:32%; min-width:190px;"></a>
-    <a href="https://github.com/Agzes/AntiAFK-RBX/issues/new?template=bug_report.md"><img src="ReadME/bug.png" alt="Bug? Write issue!" style="width:32%; min-width:190px;"></a>
-    <a href="https://github.com/Agzes/AntiAFK-RBX/wiki"><img src="ReadME/wiki.png" alt="Wiki" style="width:32%; min-width:190px;"></a>
-</p>
+## Changes in this fork
 
-<h2></h2><h4> </h4>
+- Optional **Close When Roblox Closes** setting. Once Roblox has been detected running, AntiAFK-RBX waits about 10 seconds after all Roblox processes close, then exits cleanly. This helps avoid closing during a rejoin or restart.
+- Optional **Skip Anti-AFK on Home Menu** setting. It skips anti-AFK actions when the Roblox client is detected on the home screen. If the state cannot be determined, actions continue as usual. Skipped actions appear in the Activity log. Best with one Roblox window.
+- A minimize button. The window close button exits AntiAFK-RBX completely instead of minimizing it to the tray.
 
-🐧 Looking for a Linux solution? Use <a href="https://github.com/Agzes/AntiAFK-RBX-Sober">AntiAFK-RBX-Sober!</a>
+Both new settings were added by MrMustyBanana.
 
-<h2></h2> <br>
+## Download
 
-<p align="center" width="100%">
-  <a href="https://github.com/Agzes/AntiAFK-RBX/blob/HEAD/LICENSE"><img src="ReadME/license.png" alt="MIT LICENSE" style="width:32%; min-width:190px;"></a><br>
-  <kbd>With ❤️ by Agzes</kbd> • <kbd>pls ⭐ project!</kbd><br>
-</p>
+See [Releases](https://github.com/MrMustyBanana3522/AntiAFK-RBX/releases) for downloads.
+
+## Build
+
+Requires Windows and Visual Studio 2026 with the C++ desktop tools (v145).
+
+    msbuild AntiAFK-RBX.sln /p:Configuration=Release /p:Platform=x64
+
+## Updates and announcements
+
+Update checks and announcement messages continue to come from the [original Agzes project](https://github.com/Agzes/AntiAFK-RBX). An update shown by the app may not include this fork's changes. Fork-specific downloads are on this repository's Releases page.
+
+## Disclaimer
+
+Anti-AFK tools may break Roblox's rules. Use at your own risk.
+
+## Credits and license
+
+Original project by Agzes. MIT License; see [LICENSE](LICENSE).

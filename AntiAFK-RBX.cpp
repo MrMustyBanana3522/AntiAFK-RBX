@@ -1,4 +1,4 @@
-﻿// AntiAFK-RBX.cpp • The best program for AntiAFK and Multi-Instance in Roblox. Or just Roblox Anti-AFK. • By Agzes
+// AntiAFK-RBX.cpp • The best program for AntiAFK and Multi-Instance in Roblox. Or just Roblox Anti-AFK. • By Agzes
 // https://github.com/Agzes/AntiAFK-RBX • \[=_=]/
 
 #define ALPHA   1
@@ -256,6 +256,8 @@ using namespace std::chrono_literals;
 #define ID_SS_SHOW_STATS 1425
 #define ID_CRASH_WATCHDOG 1426
 #define ID_DISCORD_NOTIFY_WATCHDOG 1427
+#define ID_CLOSE_WITH_ROBLOX 1428
+#define ID_SKIP_HOME_MENU 1429
 #define ID_DISCORD_NOTIFY_ERRORS 1321
 #define ID_DISCORD_DISABLE_EMBED 1322
 #define ID_DISCORD_MENTION_ON_ERRORS 1323
@@ -396,6 +398,8 @@ std::wstring g_customProcessNames = L"";
 std::mutex g_customProcessNamesMutex;
 std::atomic<bool> g_useMainUiStartupOverlay(false);
 std::atomic<bool> g_isAfkStarted(false), g_stopThread(false), g_multiSupport(false), g_autoUpdate(true), g_updateFound(false), g_updateCheckFailed(false), g_autoStartAfk(false), g_autoReconnect(true), g_autoReset(false), g_autoHideRoblox(false), g_autoOpacity(false), g_autoGrid(false), g_gridForceSmall(false), g_gridAllMonitors(false), g_gridKeepAspectRatio(true), g_userActive(false), g_monitorThreadRunning(false), g_updateInterval(false), g_tutorialShown(false), g_firstWelcomeShown(false), g_previewAlphaNotify(false), g_useLegacyUi(false), g_statusBarEnabled(true), g_unlockFpsOnFocus(false), g_notificationsDisabled(false), g_bloxstrapIntegration(false), g_isFpsCapperRunning(false),  g_isFpsCapperPaused(false), g_windowOpacity(false), g_afkReminderEnabled(false), g_doNotSleep(false), g_autoMute(false), g_unmuteOnFocus(false), g_simpleMode(true), g_disableSplash(false), g_disableAcrylic(false), g_disableAnimations(false), g_keepWindowOnTop(false), g_disableWindowCorners(false);
+std::atomic<bool> g_closeWithRoblox(false);
+std::atomic<bool> g_skipHomeMenu(false);
 std::atomic<int> g_mainUiActivityPhase(0); // 0 idle, 1 waiting, 2 user-safe wait, 3 action, 4 focus retry
 std::atomic<int> g_globalOpacityPercent(70);
 std::atomic<bool> g_uiHideNextActionText(false), g_uiHideInstancesText(false), g_uiHideSimpleModeSwitch(false);
@@ -2238,7 +2242,7 @@ RECT GetDefaultMainUiRect()
         UINT systemDpi = fn();
         if (systemDpi > 0) dpi = systemDpi;
     }
-    int winW = MulDiv(380, dpi, 96), winH = MulDiv(520, dpi, 96);
+    int winW = MulDiv(380, dpi, 96), winH = MulDiv(604, dpi, 96);
     int x = (screenW - winW) / 2, y = (screenH - winH) / 2 + 15;
     RECT rect = { x, y, x + winW, y + winH };
     return rect;
@@ -2561,7 +2565,7 @@ LRESULT CALLBACK AboutWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         POINT pt = { LOWORD(lParam), HIWORD(lParam) };
         if (PtInRect(&pData->githubButtonRect, pt))
         {
-            ShellExecute(NULL, L"open", L"https://github.com/Agzes/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
             return 0;
         }
         if (PtInRect(&pData->sourceforgeButtonRect, pt))
@@ -2577,7 +2581,7 @@ LRESULT CALLBACK AboutWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         if (PtInRect(&pData->updateButtonRect, pt))
         {
             if (pData->updateCheckState == 2) {
-                ShellExecute(NULL, L"open", L"https://github.com/Agzes/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
+                ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
             } else if (pData->updateCheckState != 1) {
                 pData->updateCheckState = 1;
                 pData->updateButtonText = L"Checking...";
@@ -5614,6 +5618,138 @@ void RestartFpsCapperForEffectiveLimit()
         }
     }
 }
+#include <limits>
+// ===== Skip Home Menu: decide from Roblox's own log whether a client is in a game =====
+enum class RobloxGameState { Unknown, Home, InGame };
+
+// Pure log classifier. The LAST marker in the text wins: a join marker after a leave marker means in-game,
+// a leave marker after a join marker means home. No markers: Home only if the whole log was read (nothing
+// was ever joined), otherwise Unknown (the tail window may simply have missed the join line).
+static RobloxGameState ClassifyRobloxLogText(const std::string& text, bool readFromStart)
+{
+    static const char* const kJoin[] = {
+        "! Joining game '",
+        "[FLog::Network] serverId:",
+        "[FLog::Network] UDMUX Address = "
+    };
+    static const char* const kLeave[] = {
+        "[FLog::SingleSurfaceApp] leaveUGCGameInternal",
+        "[FLog::SingleSurfaceApp] returnToLuaApp",
+        "[FLog::Network] Time to disconnect replication data:",
+        "[FLog::Network] Client:Disconnect"
+    };
+    size_t lastJoin = std::string::npos, lastLeave = std::string::npos;
+    for (const char* m : kJoin) {
+        size_t p = text.rfind(m);
+        if (p != std::string::npos && (lastJoin == std::string::npos || p > lastJoin)) lastJoin = p;
+    }
+    for (const char* m : kLeave) {
+        size_t p = text.rfind(m);
+        if (p != std::string::npos && (lastLeave == std::string::npos || p > lastLeave)) lastLeave = p;
+    }
+    if (lastJoin == std::string::npos && lastLeave == std::string::npos)
+        return readFromStart ? RobloxGameState::Home : RobloxGameState::Unknown;
+    if (lastJoin == std::string::npos) return RobloxGameState::Home;
+    if (lastLeave == std::string::npos) return RobloxGameState::InGame;
+    return (lastJoin > lastLeave) ? RobloxGameState::InGame : RobloxGameState::Home;
+}
+
+// Maps a Roblox process to its own log file (<ver>_<yyyymmddThhmmssZ>_Player_<id>_last.log) by comparing the
+// timestamp in the file name with the process creation time.
+static bool FindRobloxLogForPid(DWORD pid, std::wstring& outPath)
+{
+    HANDLE hp = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!hp) return false;
+    FILETIME fc, fe, fk, fu;
+    BOOL ok = GetProcessTimes(hp, &fc, &fe, &fk, &fu);
+    CloseHandle(hp);
+    if (!ok) return false;
+    const LONGLONG procT = (LONGLONG)(((ULONGLONG)fc.dwHighDateTime << 32) | fc.dwLowDateTime);
+
+    wchar_t base[MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
+    if (!n || n >= MAX_PATH) return false;
+    std::wstring dir = std::wstring(base) + L"\\Roblox\\logs\\";
+
+    WIN32_FIND_DATAW fd;
+    HANDLE hf = FindFirstFileW((dir + L"*_Player_*.log").c_str(), &fd);
+    if (hf == INVALID_HANDLE_VALUE) return false;
+    LONGLONG bestDiff = (std::numeric_limits<LONGLONG>::max)();
+    std::wstring best;
+    do {
+        const wchar_t* us = wcschr(fd.cFileName, L'_');
+        if (!us) continue;
+        const wchar_t* ts = us + 1;
+        if (wcslen(ts) < 16 || ts[8] != L'T' || ts[15] != L'Z') continue;
+        auto num = [&](int pos, int len, bool& good) -> WORD {
+            WORD v = 0;
+            for (int i = 0; i < len; ++i) {
+                wchar_t c = ts[pos + i];
+                if (c < L'0' || c > L'9') { good = false; return 0; }
+                v = (WORD)(v * 10 + (c - L'0'));
+            }
+            return v;
+        };
+        bool good = true;
+        SYSTEMTIME st = { 0 };
+        st.wYear = num(0, 4, good); st.wMonth = num(4, 2, good); st.wDay = num(6, 2, good);
+        st.wHour = num(9, 2, good); st.wMinute = num(11, 2, good); st.wSecond = num(13, 2, good);
+        if (!good) continue;
+        FILETIME ft;
+        if (!SystemTimeToFileTime(&st, &ft)) continue;
+        const LONGLONG logT = (LONGLONG)(((ULONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime);
+        const LONGLONG diff = logT - procT; // 100 ns units; the log is created shortly AFTER the process starts
+        if (diff < -50000000LL || diff > 1800000000LL) continue; // -5 s .. +180 s
+        const LONGLONG ad = diff < 0 ? -diff : diff;
+        if (ad < bestDiff) { bestDiff = ad; best = dir + fd.cFileName; }
+    } while (FindNextFileW(hf, &fd));
+    FindClose(hf);
+    if (best.empty()) return false;
+    outPath = best;
+    return true;
+}
+
+static bool ReadRobloxLogTail(const std::wstring& path, std::string& out, bool& fromStart)
+{
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER sz = { 0 };
+    if (!GetFileSizeEx(h, &sz)) { CloseHandle(h); return false; }
+    const LONGLONG kMaxRead = 2LL * 1024 * 1024;
+    LONGLONG start = sz.QuadPart > kMaxRead ? sz.QuadPart - kMaxRead : 0;
+    fromStart = (start == 0);
+    LARGE_INTEGER off; off.QuadPart = start;
+    if (!SetFilePointerEx(h, off, NULL, FILE_BEGIN)) { CloseHandle(h); return false; }
+    const size_t len = (size_t)(sz.QuadPart - start);
+    out.assign(len, '\0');
+    size_t total = 0;
+    while (total < len) {
+        DWORD got = 0;
+        DWORD chunk = (DWORD)(std::min)(len - total, (size_t)(1u << 20));
+        if (!ReadFile(h, &out[total], chunk, &got, NULL) || got == 0) break;
+        total += got;
+    }
+    out.resize(total);
+    CloseHandle(h);
+    return true;
+}
+
+// True ONLY when the log positively shows this Roblox client is on the home screen.
+// Anything uncertain (no log found, unreadable, unknown format) returns false so Anti-AFK keeps acting as before.
+static bool IsRobloxWindowOnHomeMenu(HWND w)
+{
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    if (!pid) return false;
+    std::wstring path;
+    if (!FindRobloxLogForPid(pid, path)) return false;
+    std::string text;
+    bool fromStart = false;
+    if (!ReadRobloxLogTail(path, text, fromStart)) return false;
+    return ClassifyRobloxLogText(text, fromStart) == RobloxGameState::Home;
+}
+
+
 static HANDLE g_doNotSleepRequest = NULL;
 static std::mutex g_doNotSleepMutex;
 
@@ -12293,7 +12429,7 @@ std::wstring GetDiscordCompactVersionLabel()
 
 std::wstring GetGithubRepoUrl()
 {
-    return L"https://github.com/Agzes/AntiAFK-RBX";
+    return L"https://github.com/MrMustyBanana3522/AntiAFK-RBX";
 }
 
 std::wstring GetDiscordAuthorIconUrl()
@@ -13199,6 +13335,8 @@ void SaveSettings()
     DWORD disableAnimations = g_disableAnimations.load();
     DWORD notificationsDisabled = g_notificationsDisabled.load();
     DWORD keepWindowOnTop = g_keepWindowOnTop.load();
+    DWORD closeWithRoblox = g_closeWithRoblox.load() ? 1 : 0;
+    DWORD skipHomeMenu = g_skipHomeMenu.load() ? 1 : 0;
     DWORD disableWindowCorners = g_disableWindowCorners.load();
     DWORD discordWebhookEnabled = g_discordWebhookEnabled.load();
     DWORD discordNotifyStart = g_discordNotifyStart.load();
@@ -13337,6 +13475,8 @@ void SaveSettings()
         RegSetValueEx(hKey, L"DisableAnimations", 0, REG_DWORD, (const BYTE*)&disableAnimations, sizeof(DWORD));
         RegSetValueEx(hKey, L"DisableNotifications", 0, REG_DWORD, (const BYTE*)&notificationsDisabled, sizeof(DWORD));
         RegSetValueEx(hKey, L"KeepWindowOnTop", 0, REG_DWORD, (const BYTE*)&keepWindowOnTop, sizeof(DWORD));
+        RegSetValueEx(hKey, L"CloseWithRoblox", 0, REG_DWORD, (const BYTE*)&closeWithRoblox, sizeof(DWORD));
+        RegSetValueEx(hKey, L"SkipHomeMenu", 0, REG_DWORD, (const BYTE*)&skipHomeMenu, sizeof(DWORD));
         RegSetValueEx(hKey, L"DisableWindowCorners", 0, REG_DWORD, (const BYTE*)&disableWindowCorners, sizeof(DWORD));
         RegSetValueEx(hKey, L"DiscordWebhookEnabled", 0, REG_DWORD, (const BYTE*)&discordWebhookEnabled, sizeof(DWORD));
         RegSetValueEx(hKey, L"DiscordNotifyStart", 0, REG_DWORD, (const BYTE*)&discordNotifyStart, sizeof(DWORD));
@@ -13556,6 +13696,8 @@ bool LoadSettings()
     DWORD multiInstanceInterval = 0, windowOpacity = 0, afkReminder = 0, skipActive = 0, doNotSleep = 0, autoMute = 0, unmuteOnFocus = 0, simpleMode = 1;
     DWORD disableSplash = 0, disableAcrylic = 0, disableAnimations = 0, notificationsDisabled = 0, keepWindowOnTop = 0;
     DWORD disableWindowCorners = 0;
+    DWORD closeWithRoblox = 0;
+    DWORD skipHomeMenu = 0;
     DWORD ramCleanerEnabled = 0, ramCleanerMode = 2, ramCleanerInterval = 300, ramCleanerLimit = 750;
     DWORD discordWebhookEnabled = 0, discordNotifyStart = 1, discordNotifyStop = 1, discordNotifyAction = 0, discordNotifyReconnect = 1, discordNotifyReset = 0, discordNotifyErrors = 1, discordNotifyMacro = 0, discordNotifyIntervalMacros = 0, discordDisableEmbed = 0, discordMentionOnErrors = 0;
     DWORD reconnectCheckInterval = 0;    DWORD gridForceSmall = 0, gridAllMonitors = 0, gridKeepAspectRatio = 1;
@@ -13667,6 +13809,8 @@ bool LoadSettings()
         RegQueryValueEx(hKey, L"DisableAnimations", NULL, NULL, (LPBYTE)&disableAnimations, &dataSize); dataSize = sizeof(DWORD);
         RegQueryValueEx(hKey, L"DisableNotifications", NULL, NULL, (LPBYTE)&notificationsDisabled, &dataSize); dataSize = sizeof(DWORD);
         RegQueryValueEx(hKey, L"KeepWindowOnTop", NULL, NULL, (LPBYTE)&keepWindowOnTop, &dataSize); dataSize = sizeof(DWORD);
+        RegQueryValueEx(hKey, L"CloseWithRoblox", NULL, NULL, (LPBYTE)&closeWithRoblox, &dataSize); dataSize = sizeof(DWORD);
+        RegQueryValueEx(hKey, L"SkipHomeMenu", NULL, NULL, (LPBYTE)&skipHomeMenu, &dataSize); dataSize = sizeof(DWORD);
         RegQueryValueEx(hKey, L"DisableWindowCorners", NULL, NULL, (LPBYTE)&disableWindowCorners, &dataSize); dataSize = sizeof(DWORD);
         RegQueryValueEx(hKey, L"DiscordWebhookEnabled", NULL, NULL, (LPBYTE)&discordWebhookEnabled, &dataSize); dataSize = sizeof(DWORD);
         RegQueryValueEx(hKey, L"DiscordNotifyStart", NULL, NULL, (LPBYTE)&discordNotifyStart, &dataSize); dataSize = sizeof(DWORD);
@@ -14046,6 +14190,8 @@ pos = comma + 1;
     g_disableAnimations = (disableAnimations != 0);
     g_notificationsDisabled = (notificationsDisabled != 0);
     g_keepWindowOnTop = (keepWindowOnTop != 0);
+    g_closeWithRoblox = (closeWithRoblox != 0);
+    g_skipHomeMenu = (skipHomeMenu != 0);
     g_disableWindowCorners = (disableWindowCorners != 0);
     g_discordWebhookEnabled = (discordWebhookEnabled != 0);
     g_discordNotifyStart = (discordNotifyStart != 0);
@@ -14205,6 +14351,8 @@ void ResetSettings()
     g_disableAnimations = false;
     g_notificationsDisabled = false;
     g_keepWindowOnTop = false;
+    g_closeWithRoblox = false;
+    g_skipHomeMenu = false;
     g_disableWindowCorners = false;
     ApplyAcrylicSetting();
     ApplyWindowOnTopSetting();
@@ -14488,6 +14636,8 @@ struct SettingsSnapshot {
     bool disableAnimations = false;
     bool disableNotifications = false;
     bool keepWindowOnTop = false;
+    bool closeWithRoblox = false;
+    bool skipHomeMenu = false;
     bool disableWindowCorners = false;
     std::wstring instancePresetsBlob;
     std::wstring savedInstanceSettingsBlob;
@@ -14579,6 +14729,8 @@ SettingsSnapshot CaptureSettingsSnapshot()
     s.disableAnimations = g_disableAnimations.load();
     s.disableNotifications = g_notificationsDisabled.load();
     s.keepWindowOnTop = g_keepWindowOnTop.load();
+    s.closeWithRoblox = g_closeWithRoblox.load();
+    s.skipHomeMenu = g_skipHomeMenu.load();
     s.disableWindowCorners = g_disableWindowCorners.load();
     s.discordWebhookEnabled = g_discordWebhookEnabled.load();
     s.discordNotifyStart = g_discordNotifyStart.load();
@@ -14768,6 +14920,8 @@ static std::wstring BuildSettingsJson(const SettingsSnapshot& s)
     AppendJsonBool(ss, L"DisableAnimations", s.disableAnimations, first);
     AppendJsonBool(ss, L"DisableNotifications", s.disableNotifications, first);
     AppendJsonBool(ss, L"KeepWindowOnTop", s.keepWindowOnTop, first);
+    AppendJsonBool(ss, L"CloseWithRoblox", s.closeWithRoblox, first);
+    AppendJsonBool(ss, L"SkipHomeMenu", s.skipHomeMenu, first);
     AppendJsonBool(ss, L"DisableWindowCorners", s.disableWindowCorners, first);
     AppendJsonBool(ss, L"DiscordWebhookEnabled", s.discordWebhookEnabled, first);
     AppendJsonBool(ss, L"DiscordNotifyStart", s.discordNotifyStart, first);
@@ -15589,6 +15743,8 @@ static void ApplySettingsSnapshot(const SettingsSnapshot& s)
     g_disableAnimations = s.disableAnimations;
     g_notificationsDisabled = s.disableNotifications;
     g_keepWindowOnTop = s.keepWindowOnTop;
+    g_closeWithRoblox = s.closeWithRoblox;
+    g_skipHomeMenu = s.skipHomeMenu;
     g_disableWindowCorners = s.disableWindowCorners;
     g_globalOpacityPercent = ClampInt(s.globalOpacityPercent, 5, 100);
     g_ssAlwaysShowHintAndClose = s.ssAlwaysShowHintAndClose;
@@ -15929,6 +16085,8 @@ static bool ImportSettingsFromFile(HWND owner)
     ParseJsonBool(json, L"DisableAnimations", s.disableAnimations);
     ParseJsonBool(json, L"DisableNotifications", s.disableNotifications);
     ParseJsonBool(json, L"KeepWindowOnTop", s.keepWindowOnTop);
+    ParseJsonBool(json, L"CloseWithRoblox", s.closeWithRoblox);
+    ParseJsonBool(json, L"SkipHomeMenu", s.skipHomeMenu);
     ParseJsonBool(json, L"DisableWindowCorners", s.disableWindowCorners);
     ParseJsonBool(json, L"DiscordWebhookEnabled", s.discordWebhookEnabled);
     ParseJsonBool(json, L"DiscordNotifyStart", s.discordNotifyStart);
@@ -16203,6 +16361,8 @@ void CreateTrayMenu(bool afk)
             AppendMenu(hV4SettingsMenu, MF_STRING | (g_autoReconnect.load() ? MF_CHECKED : 0), ID_AUTO_RECONNECT, L"Auto Reconnect");
             AppendMenu(hV4SettingsMenu, MF_STRING | (g_autoReset.load() ? MF_CHECKED : 0), ID_AUTO_RESET, L"Auto Reset");
             AppendMenu(hV4SettingsMenu, MF_STRING | (g_doNotSleep.load() ? MF_CHECKED : 0), ID_DO_NOT_SLEEP, L"Do Not Sleep");
+            AppendMenu(hV4SettingsMenu, MF_STRING | (g_closeWithRoblox.load() ? MF_CHECKED : 0), ID_CLOSE_WITH_ROBLOX, L"Close When Roblox Closes");
+            AppendMenu(hV4SettingsMenu, MF_STRING | (g_skipHomeMenu.load() ? MF_CHECKED : 0), ID_SKIP_HOME_MENU, L"Skip Anti-AFK on Home Menu");
             AppendMenu(hV4SettingsMenu, MF_SEPARATOR, 0, NULL);
             AppendMenu(hV4SettingsMenu, MF_STRING | (g_simpleMode.load() ? MF_CHECKED : 0), ID_TOGGLE_SIMPLE_MODE, L"Simple Mode");
             AppendMenu(g_hMenu, MF_STRING | MF_POPUP, (UINT_PTR)hV4SettingsMenu, L"Settings");
@@ -16242,6 +16402,8 @@ void CreateTrayMenu(bool afk)
             AppendMenu(hV4SimpleMenu, MF_STRING | (g_fpsLimit > 0 ? MF_CHECKED : 0), ID_FPS_CAP_TOGGLE, L"FPS Capper");
             AppendMenu(hV4SimpleMenu, MF_STRING | (g_ramCleanerAutoStart.load() ? MF_CHECKED : 0), ID_RAM_CLEANER_TOGGLE, L"RAM Cleaner");
             AppendMenu(hV4SimpleMenu, MF_STRING | (g_skipActiveEnabled.load() ? MF_CHECKED : 0), ID_SKIP_ACTIVE, L"Skip Active");
+            AppendMenu(hV4SimpleMenu, MF_STRING | (g_closeWithRoblox.load() ? MF_CHECKED : 0), ID_CLOSE_WITH_ROBLOX, L"Close When Roblox Closes");
+            AppendMenu(hV4SimpleMenu, MF_STRING | (g_skipHomeMenu.load() ? MF_CHECKED : 0), ID_SKIP_HOME_MENU, L"Skip Anti-AFK on Home Menu");
             AppendMenu(hV4SimpleMenu, MF_SEPARATOR, 0, NULL);
             AppendMenu(hV4SimpleMenu, MF_STRING, ID_TOGGLE_SIMPLE_MODE, L"Switch to Advanced Mode");
             AppendMenu(g_hMenu, MF_STRING | MF_POPUP, (UINT_PTR)hV4SimpleMenu, L"Settings");
@@ -16413,6 +16575,8 @@ void CreateTrayMenu(bool afk)
         AppendMenu(hSettingsSubmenu, MF_STRING | (g_autoMute.load() ? 0 : MF_GRAYED) | (g_unmuteOnFocus.load() ? MF_CHECKED : 0), ID_UNMUTE_ON_FOCUS, L"Unmute on Focus");
     }
     AppendMenu(hSettingsSubmenu, MF_STRING | (g_fpsLimit > 0 ? 0 : MF_GRAYED) | (g_unlockFpsOnFocus.load() ? MF_CHECKED : 0), ID_UNLOCK_FPS_ON_FOCUS, L"Unlock FPS on Focus");
+    AppendMenu(hSettingsSubmenu, MF_STRING | (g_closeWithRoblox.load() ? MF_CHECKED : 0), ID_CLOSE_WITH_ROBLOX, L"Close When Roblox Closes");
+    AppendMenu(hSettingsSubmenu, MF_STRING | (g_skipHomeMenu.load() ? MF_CHECKED : 0), ID_SKIP_HOME_MENU, L"Skip Anti-AFK on Home Menu");
     AppendMenu(hSettingsSubmenu, MF_STRING | (g_doNotSleep.load() ? MF_CHECKED : 0), ID_DO_NOT_SLEEP, L"Do Not Sleep");
 
     HMENU hUserSafeSubmenu = CreatePopupMenu();
@@ -19028,7 +19192,7 @@ LRESULT CALLBACK TutorialWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             return 0;
         }
         if (PtInRect(&pData->githubLinkRect, pt)) {
-            ShellExecute(NULL, L"open", L"https://github.com/Agzes/AntiAFK-RBX/issues/new", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX/issues/new", NULL, NULL, SW_SHOWNORMAL);
             return 0;
         }
         if (PtInRect(&pData->helpDemoRect, pt)) {
@@ -19059,7 +19223,7 @@ LRESULT CALLBACK TutorialWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         switch (LOWORD(wParam))
         {
         case ID_LINKGITHUB:
-            ShellExecute(NULL, L"open", L"https://github.com/Agzes/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
             break;
         case ID_LINKWIKI_TUTORIAL:
             ShellExecute(NULL, L"open", L"https://github.com/Agzes/AntiAFK-RBX/wiki/User-Safe-Mode", NULL, NULL, SW_SHOWNORMAL);
@@ -19450,7 +19614,7 @@ void ShowMainUIDialog(HWND owner)
     int winH = targetRect.bottom - targetRect.top;
 
     g_hMainUiWnd = CreateWindowEx(WS_EX_APPWINDOW, MAINUI_CLASS_NAME,
-        L"AntiAFK-RBX", WS_POPUP,
+        L"AntiAFK-RBX", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX,
         x, y, winW, winH, NULL, NULL, g_hInst, NULL);
 
     if (g_hMainUiWnd)
@@ -19595,6 +19759,8 @@ struct MainUIData {
     RECT iCanForgetToggleRect = { 0 };
     RECT skipActiveToggleRect = { 0 };
     RECT doNotSleepToggleRect = { 0 };
+    RECT closeWithRobloxToggleRect = { 0 };
+    RECT skipHomeMenuToggleRect = { 0 };
     RECT autoMuteToggleRect = { 0 };
     RECT unmuteOnFocusToggleRect = { 0 };
     RECT unmuteOnFocusCompactRect = { 0 };
@@ -19705,6 +19871,8 @@ bool isHoveringUiSettings = false;
     bool isHoveringMultiInstanceToggle = false;
     bool isHoveringUpdateCheckerToggle = false;
     bool isHoveringDoNotSleepToggle = false;
+    bool isHoveringCloseWithRobloxToggle = false;
+    bool isHoveringSkipHomeMenuToggle = false;
     bool isHoveringICanForgetToggle = false;
     bool isHoveringSkipActiveToggle = false;
     bool isHoveringBloxstrapIntegrationToggle = false;
@@ -19801,6 +19969,8 @@ ULONGLONG startupOverlayShownTick = 0;
     float iCanForgetAnim = 0.0f;
     float skipActiveAnim = 0.0f;
     float doNotSleepAnim = 0.0f;
+    float closeWithRobloxAnim = 0.0f;
+    float skipHomeMenuAnim = 0.0f;
     float autoMuteAnim = 0.0f;
     float unmuteOnFocusAnim = 0.0f;
     float hideRobloxAnim = 0.0f;
@@ -23136,11 +23306,11 @@ title = L"CPU Limit %";
             return;
         }
         if (pData->alphaInfoLinkRect.right > 0 && PtInRect(&pData->alphaInfoLinkRect, pt)) {
-            ShellExecute(NULL, L"open", L"https://github.com/Agzes/AntiAFK-RBX/releases/", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX/releases/", NULL, NULL, SW_SHOWNORMAL);
             return;
         }
         if (pData->alphaInfoGitHubLinkRect.right > 0 && PtInRect(&pData->alphaInfoGitHubLinkRect, pt)) {
-            ShellExecute(NULL, L"open", L"https://github.com/Agzes/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
             return;
         }
         if (pData->alphaInfoDiscordLinkRect.right > 0 && PtInRect(&pData->alphaInfoDiscordLinkRect, pt)) {
@@ -23148,7 +23318,7 @@ title = L"CPU Limit %";
             return;
         }
         if (pData->alphaInfoReleasesLinkRect.right > 0 && PtInRect(&pData->alphaInfoReleasesLinkRect, pt)) {
-            ShellExecute(NULL, L"open", L"https://github.com/Agzes/AntiAFK-RBX/releases/", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX/releases/", NULL, NULL, SW_SHOWNORMAL);
             return;
         }
         if (pData->alphaInfoSupportLinkRect.right > 0 && PtInRect(&pData->alphaInfoSupportLinkRect, pt)) {
@@ -24177,7 +24347,7 @@ title = L"CPU Limit %";
                 else if (targetAct == 14) { ShellExecuteW(NULL, L"open", L"https://agzes.github.io/wiki/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL); }
                 else if (targetAct == 15) { ShellExecuteW(NULL, L"open", L"https://agzes.github.io/donate", NULL, NULL, SW_SHOWNORMAL); }
                 else if (targetAct == 16) { ShellExecuteW(NULL, L"open", L"https://agzes.github.io/go/to/discord", NULL, NULL, SW_SHOWNORMAL); }
-                else if (targetAct == 17) { ShellExecuteW(NULL, L"open", L"https://github.com/Agzes/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL); }
+                else if (targetAct == 17) { ShellExecuteW(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL); }
                 else if (targetAct == 18) { PostMessage(g_hwnd, WM_COMMAND, ID_TOGGLE_MINI_WIDGET, 0); }
                 else if (targetAct == 19) { PostMessage(g_hwnd, WM_COMMAND, ID_SCREEN_SAVER, 0); }
                 else if (targetAct == 20) { PostMessage(g_hwnd, WM_COMMAND, ID_WHATS_NEW, 0); }
@@ -24378,6 +24548,8 @@ title = L"CPU Limit %";
                 if (i == 5) { title = L"Fish/Void/Bloxstrap Integration"; text = L"Runs and auto-starts AntiAFK-RBX when Roblox is launched through Fishstrap, Voidstrap, or Bloxstrap.\n\nAntiAFK-RBX uses a CustomIntegrations feature for this function."; }
                 if (i == 6) { title = L"Restore Window"; text = L"How AntiAFK-RBX restores the window you were using before the Anti-AFK action.\n\n- SetForeground (recommended): standard restore of the previous user window.\n- Alt+Tab (Legacy): single Alt+Tab. May not bring back the right window in multi-instance setups.\n- Smart Alt+Tab: tabs through ALL detected Roblox windows before releasing Alt. Best for multi-instance.\n- Off: leaves focus unchanged - Roblox may stay in the foreground."; }
                 if (i == 7) { title = L"Screen Saver"; text = L"Black full-screen overlay with a slow DVD-style bouncing text :) animation on all monitors.\n\nUseful as a quick privacy/break screen. Use the toolbar buttons to toggle Show Stats (session timer/actions), Always show Text, or Always show Hint & Close. Press Escape / Win or click the X in the top-right corner to exit."; }
+                if (i == 8) { title = L"Close When Roblox Closes"; text = L"Automatically exits AntiAFK-RBX after Roblox has been closed.\n\nOnly arms once Roblox has been detected running, then waits about 10 seconds with no Roblox process before closing, so rejoining or restarting Roblox does not trigger it. Any running Anti-AFK session is stopped cleanly on exit."; }
+                if (i == 9) { title = L"Skip Anti-AFK on Home Menu"; text = L"Skips the Anti-AFK action for a Roblox window that is sitting on the Roblox home screen instead of inside a game.\n\nDetected from the Roblox log file for that client. If the state can't be determined (no log found, unknown format), the action is NOT skipped, so Anti-AFK keeps working as normal.\n\nBest with a single Roblox window. Skipped actions are noted in the Activity log."; }
             } else if (pData->currentPage == 3) { // Advanced
                 if (i == 0) { title = L"User Interface"; text = L"Interface preferences that don't affect Anti-AFK behaviour.\n\nClick 'open' to configure:\n- Disable Splash-Screen, Acrylic Blur, UI Animations, Tray Notifications\n- Keep Window On Top & Disable Rounded Corners\n- Hide 'Next action in', 'Instances', or Simple Mode Switch\n\nClick 'mini' to toggle the compact always-on-top Mini Widget."; }
                 if (i == 1) { title = L"Status Bar"; text = L"Experimental: shows a small on-screen overlay for important Anti-AFK events (start, stop, reconnect, errors).\n\nDisable for tray-only notifications if you want a quieter experience or are recording/streaming and don't want the overlay in captures.\n\nClick the gear icon to open Status Bar settings and choose what it shows:\n- Elements: app icon and program name (event text is always shown).\n- Events: Start & Stop, Actions, Auto-Reconnect, Macros and interface feedback - turn off what you don't need."; }
@@ -24487,6 +24659,10 @@ title = L"CPU Limit %";
         if (PtInRect(&toggleHitbox, pt)) { PostMessage(g_hwnd, WM_COMMAND, ID_AUTO_UPDATE, 0); return; }
         MainUI_Paint_DrawToggleGetHitbox(pData->doNotSleepToggleRect, &toggleHitbox);
         if (PtInRect(&toggleHitbox, pt)) { PostMessage(g_hwnd, WM_COMMAND, ID_DO_NOT_SLEEP, 0); return; }
+        MainUI_Paint_DrawToggleGetHitbox(pData->closeWithRobloxToggleRect, &toggleHitbox);
+        if (PtInRect(&toggleHitbox, pt)) { PostMessage(g_hwnd, WM_COMMAND, ID_CLOSE_WITH_ROBLOX, 0); return; }
+        MainUI_Paint_DrawToggleGetHitbox(pData->skipHomeMenuToggleRect, &toggleHitbox);
+        if (PtInRect(&toggleHitbox, pt)) { PostMessage(g_hwnd, WM_COMMAND, ID_SKIP_HOME_MENU, 0); return; }
         MainUI_Paint_DrawToggleGetHitbox(pData->iCanForgetToggleRect, &toggleHitbox);
         if (PtInRect(&toggleHitbox, pt)) { if (smRedirectPage2()) return; PostMessage(g_hwnd, WM_COMMAND, ID_I_CAN_FORGET, 0); return; }
         MainUI_Paint_DrawToggleGetHitbox(pData->skipActiveToggleRect, &toggleHitbox);
@@ -26138,12 +26314,12 @@ bool MainUI_Paint_DrawContent(HDC hdc, const RECT& clientRect, MainUIData* pData
     bool renderMainPrimary = overlayAlpha < 0.5f;
 
     pData->closeButtonRect = { clientRect.right - 46, 0, clientRect.right, 30 };
-    pData->minimizeButtonRect = { 0, 0, 0, 0 };
+    pData->minimizeButtonRect = { clientRect.right - 92, 0, clientRect.right - 46, 30 };
     pData->activityLogButtonRect = (!g_simpleMode.load() && renderMainPrimary && !pData->showingSearchOverlay)
         ? RECT{ 46, 0, 92, 30 }
         : RECT{ 0, 0, 0, 0 };
     pData->searchButtonRect = (!g_simpleMode.load() && renderMainPrimary && !pData->showingSearchOverlay)
-        ? RECT{ clientRect.right - 92, 0, clientRect.right - 46, 30 }
+        ? RECT{ clientRect.right - 138, 0, clientRect.right - 92, 30 }
         : RECT{ 0, 0, 0, 0 };
     pData->iconButtonRect = { 0, 0, 46, 30 };
 
@@ -26218,6 +26394,10 @@ bool MainUI_Paint_DrawContent(HDC hdc, const RECT& clientRect, MainUIData* pData
         SolidBrush closeHoverBrush(Color(255, 232, 17, 35));
         g.FillRectangle(&closeHoverBrush, (REAL)pData->closeButtonRect.left, (REAL)pData->closeButtonRect.top, (REAL)(pData->closeButtonRect.right - pData->closeButtonRect.left), (REAL)(pData->closeButtonRect.bottom - pData->closeButtonRect.top));
     }
+    if (pData->isHoveringMinimize) {
+        SolidBrush minHover(Color(255, 65, 65, 65));
+        g.FillRectangle(&minHover, (REAL)pData->minimizeButtonRect.left, (REAL)pData->minimizeButtonRect.top, (REAL)(pData->minimizeButtonRect.right - pData->minimizeButtonRect.left), (REAL)(pData->minimizeButtonRect.bottom - pData->minimizeButtonRect.top));
+    }
     if (pData->activityLogButtonRect.right > pData->activityLogButtonRect.left) {
         bool alActive = (pData->currentPage == 4 && pData->showingActivityLog);
         if (pData->isHoveringActivityLogButton) {
@@ -26252,6 +26432,8 @@ bool MainUI_Paint_DrawContent(HDC hdc, const RECT& clientRect, MainUIData* pData
     int cy = 15;
     g.DrawLine(&closePen, cx - 5, cy - 5, cx + 5, cy + 5);
     g.DrawLine(&closePen, cx + 5, cy - 5, cx - 5, cy + 5);
+    int minCx = pData->minimizeButtonRect.left + 23;
+    g.DrawLine(&closePen, minCx - 5, cy, minCx + 5, cy);
 
     {
         PixelOffsetMode oldOffset = g.GetPixelOffsetMode();
@@ -26761,6 +26943,16 @@ bool MainUI_Paint_DrawContent(HDC hdc, const RECT& clientRect, MainUIData* pData
         pData->ssShowStatsButtonRect = { pData->ssAlwaysShowHintButtonRect.left - btnGap - ssAlwaysW, pData->ssAlwaysShowHintButtonRect.top, pData->ssAlwaysShowHintButtonRect.left - btnGap, pData->ssAlwaysShowHintButtonRect.bottom };
         pData->screenSaverButtonRect = { clientRect.right - 20 - help_btn_size - ssBtnW, y + (rowH - help_btn_size) / 2 + 4, clientRect.right - 20 - help_btn_size, y + (rowH - help_btn_size) / 2 + 4 + ssBtnH };
         pData->helpButtonRects.push_back({ clientRect.right - 20 - help_btn_size, y + (rowH - help_btn_size) / 2 + 4, clientRect.right - 20, y + (rowH - help_btn_size) / 2 + help_btn_size + 4 });
+        y += rowH + vGap;
+
+        pData->rowRects.push_back({ 0, y, clientRect.right, y + rowH + vGap });
+        pData->closeWithRobloxToggleRect = { ctrlStartX, y, ctrlStartX + ctrlW, y + rowH };
+        pData->helpButtonRects.push_back({ ctrlEndX - help_btn_size, y + (rowH - help_btn_size) / 2 + 4, ctrlEndX, y + (rowH - help_btn_size) / 2 + help_btn_size + 4 });
+        y += rowH + vGap;
+
+        pData->rowRects.push_back({ 0, y, clientRect.right, y + rowH + vGap });
+        pData->skipHomeMenuToggleRect = { ctrlStartX, y, ctrlStartX + ctrlW, y + rowH };
+        pData->helpButtonRects.push_back({ ctrlEndX - help_btn_size, y + (rowH - help_btn_size) / 2 + 4, ctrlEndX, y + (rowH - help_btn_size) / 2 + help_btn_size + 4 });
         y += rowH + vGap;
 
         int halfX = clientRect.right / 2;
@@ -28246,6 +28438,8 @@ bool MainUI_Paint_DrawContent(HDC hdc, const RECT& clientRect, MainUIData* pData
         MainUI_Paint_DrawCompactButton(hdc, pData->ssAlwaysShowHintButtonRect, pData->hFontText, L"\uE946", pData->isHoveringSsAlwaysShowHint, L"", g_ssAlwaysShowHintAndClose.load(), 0, true);
         MainUI_Paint_DrawCompactButton(hdc, pData->ssShowStatsButtonRect, pData->hFontText, L"\uE9D2", pData->isHoveringSsShowStats, L"", g_ssShowStats.load(), 0, true);
         MainUI_Paint_DrawCompactButton(hdc, pData->ssAlwaysShowButtonRect, pData->hFontText, L"\uED55", pData->isHoveringSsAlwaysShow, L"", g_ssAlwaysShowExitUI.load(), 0, true);
+        MainUI_Paint_DrawToggle(hdc, pData->closeWithRobloxToggleRect, pData->hFontText, L"Close When Roblox Closes", g_closeWithRoblox.load(), pData->isHoveringCloseWithRobloxToggle, pData->closeWithRobloxAnim, true, L"\uE7E8");
+        MainUI_Paint_DrawToggle(hdc, pData->skipHomeMenuToggleRect, pData->hFontText, L"Skip Anti-AFK on Home Menu", g_skipHomeMenu.load(), pData->isHoveringSkipHomeMenuToggle, pData->skipHomeMenuAnim, true, L"\uE80F");
 
         if (!g_simpleMode.load()) {
             for (size_t i = 0; i < pData->helpButtonRects.size(); ++i) {
@@ -28875,6 +29069,8 @@ bool MainUI_Paint_DrawContent(HDC hdc, const RECT& clientRect, MainUIData* pData
             { L"Screen Saver", L"Action", 2, 7, 19, L"screen saver oled privacy" },
             { L"Skip Active", L"Misc", 2, 4, 0, L"skip active foreground" },
             { L"Do Not Sleep", L"Misc", 2, 2, 0, L"do not sleep wake lock" },
+            { L"Close When Roblox Closes", L"Misc", 2, 8, 0, L"close exit quit app when roblox closes auto" },
+            { L"Skip Anti-AFK on Home Menu", L"Misc", 2, 9, 0, L"skip home menu not in game lobby idle" },
             { L"Anti-AFK Reminder", L"Misc", 2, 3, 0, L"reminder i can forget" },
             { L"Update / Announcement Checker", L"Misc", 2, 0, 0, L"update announcement checker" },
             { L"User-Safe Mode", L"Advanced", 3, 3, 0, L"user safe legacy beta" },
@@ -29190,7 +29386,7 @@ bool MainUI_Paint_DrawContent(HDC hdc, const RECT& clientRect, MainUIData* pData
 
 
                 drawSection(L"What's New in v4.1.0",
-                    L"Floating Mini Widget with customizable elements & startup toggle, custom Acrylic combo-list dropdowns across the UI, redesigned titlebar (Activity Log left, Search right, RMB Close to minimize), enhanced Macro Step Editor, and improved Settings Search.",
+                    L"Floating Mini Widget with customizable elements & startup toggle, custom Acrylic combo-list dropdowns across the UI, redesigned titlebar (Activity Log left, Search right, Minimize button), enhanced Macro Step Editor, and improved Settings Search.",
                     colorPerf);
 
                 drawSection(L"Welcome to v4.0.0",
@@ -31216,9 +31412,7 @@ bool MainUI_Paint_DrawContent(HDC hdc, const RECT& clientRect, MainUIData* pData
         }
     }
 
-    if (pData->isHoveringClose) {
-        MainUI_Paint_DrawHoverTooltip(hdc, pData->closeButtonRect, pData->hFontSmall, L"Close to Tray (RMB: Minimize)", true);
-    } else if (pData->isHoveringSearchButton && pData->searchButtonRect.right > pData->searchButtonRect.left) {
+    if (pData->isHoveringSearchButton && pData->searchButtonRect.right > pData->searchButtonRect.left) {
         MainUI_Paint_DrawHoverTooltip(hdc, pData->searchButtonRect, pData->hFontSmall, L"Search settings", true);
     } else if (pData->isHoveringActivityLogButton && pData->activityLogButtonRect.right > pData->activityLogButtonRect.left) {
         MainUI_Paint_DrawHoverTooltip(hdc, pData->activityLogButtonRect, pData->hFontSmall, L"Activity Log", false);
@@ -31318,6 +31512,8 @@ LRESULT CALLBACK MainUIWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         pData->iCanForgetAnim = g_afkReminderEnabled.load() ? 1.0f : 0.0f;
         pData->skipActiveAnim = g_skipActiveEnabled.load() ? 1.0f : 0.0f;
         pData->doNotSleepAnim = g_doNotSleep.load() ? 1.0f : 0.0f;
+        pData->closeWithRobloxAnim = g_closeWithRoblox.load() ? 1.0f : 0.0f;
+        pData->skipHomeMenuAnim = g_skipHomeMenu.load() ? 1.0f : 0.0f;
         pData->autoMuteAnim = g_autoMute.load() ? 1.0f : 0.0f;
         pData->unmuteOnFocusAnim = g_unmuteOnFocus.load() ? 1.0f : 0.0f;
         pData->discordWebhookEnableAnim = g_discordWebhookEnabled.load() ? 1.0f : 0.0f;
@@ -31935,7 +32131,7 @@ pData->resetSettingsButtonRect = { 0, clientRect.bottom - startBtnH - disclaimer
                 else if (targetAct == 14) { ShellExecuteW(NULL, L"open", L"https://agzes.github.io/wiki/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL); }
                 else if (targetAct == 15) { ShellExecuteW(NULL, L"open", L"https://agzes.github.io/donate", NULL, NULL, SW_SHOWNORMAL); }
                 else if (targetAct == 16) { ShellExecuteW(NULL, L"open", L"https://agzes.github.io/go/to/discord", NULL, NULL, SW_SHOWNORMAL); }
-                else if (targetAct == 17) { ShellExecuteW(NULL, L"open", L"https://github.com/Agzes/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL); }
+                else if (targetAct == 17) { ShellExecuteW(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL); }
                 else if (targetAct == 18) { PostMessage(g_hwnd, WM_COMMAND, ID_TOGGLE_MINI_WIDGET, 0); }
                 else if (targetAct == 19) { PostMessage(g_hwnd, WM_COMMAND, ID_SCREEN_SAVER, 0); }
                 else if (targetAct == 20) { PostMessage(g_hwnd, WM_COMMAND, ID_WHATS_NEW, 0); }
@@ -32350,6 +32546,7 @@ return now;
 
         if (pData->showingSearchOverlay) {
             bool sHover = checkHover(pData->isHoveringClose, pData->closeButtonRect) || checkHover(pData->isHoveringIcon, pData->iconButtonRect);
+            sHover |= checkHover(pData->isHoveringMinimize, pData->minimizeButtonRect);
             for (size_t i = 0; i < pData->searchResultRects.size(); ++i) {
                 if (PtInRect(&pData->searchResultRects[i], pt)) {
                     if (pData->searchSelectedIndex != (int)i) {
@@ -32665,6 +32862,7 @@ if (pData->showingGridSettings || pData->gridSettingsViewAnim > 0.0f) {
         }
 
         anyHover |= checkHover(pData->isHoveringClose, pData->closeButtonRect);
+        anyHover |= checkHover(pData->isHoveringMinimize, pData->minimizeButtonRect);
         anyHover |= (pData->activityLogButtonRect.right > pData->activityLogButtonRect.left && checkHover(pData->isHoveringActivityLogButton, pData->activityLogButtonRect));
         anyHover |= (pData->searchButtonRect.right > pData->searchButtonRect.left && checkHover(pData->isHoveringSearchButton, pData->searchButtonRect));
         anyHover |= checkHover(pData->isHoveringDisclaimerWiki, pData->disclaimerWikiRect);
@@ -32777,6 +32975,8 @@ if (pData->showingGridSettings || pData->gridSettingsViewAnim > 0.0f) {
             anyHover |= (pData->currentPage == 0 && checkHover(pData->isHoveringTimingsToggle, pData->timingsBtnRect));
             anyHover |= (pData->currentPage == 2 && checkToggleHover(pData->isHoveringUpdateCheckerToggle, pData->updateCheckerToggleRect));
             anyHover |= (pData->currentPage == 2 && checkToggleHover(pData->isHoveringDoNotSleepToggle, pData->doNotSleepToggleRect));
+            anyHover |= (pData->currentPage == 2 && checkToggleHover(pData->isHoveringCloseWithRobloxToggle, pData->closeWithRobloxToggleRect));
+            anyHover |= (pData->currentPage == 2 && checkToggleHover(pData->isHoveringSkipHomeMenuToggle, pData->skipHomeMenuToggleRect));
             anyHover |= (pData->currentPage == 2 && checkToggleHover(pData->isHoveringICanForgetToggle, pData->iCanForgetToggleRect));
             anyHover |= (pData->currentPage == 2 && checkToggleHover(pData->isHoveringSkipActiveToggle, pData->skipActiveToggleRect));
             anyHover |= (pData->currentPage == 2 && checkHover(pData->isHoveringCloseAllRoblox, pData->closeAllRobloxButtonRect));
@@ -33020,6 +33220,8 @@ pData->macrosHoverSteps = false;
         pData->isHoveringMultiInstanceToggle = false;
         pData->isHoveringUpdateCheckerToggle = false;
         pData->isHoveringDoNotSleepToggle = false;
+        pData->isHoveringCloseWithRobloxToggle = false;
+        pData->isHoveringSkipHomeMenuToggle = false;
         pData->isHoveringICanForgetToggle = false;
         pData->isHoveringSkipActiveToggle = false;
         pData->isHoveringBloxstrapIntegrationToggle = false;
@@ -33072,6 +33274,17 @@ pData->macrosHoverSteps = false;
     case WM_LBUTTONDOWN:
     {
         POINT pt = { LOWORD(lParam), HIWORD(lParam) };
+        if (PtInRect(&pData->closeButtonRect, pt)) {
+            // Quit the whole program (same path as tray > Exit) instead of leaving it running in the tray.
+            if (g_hwnd && IsWindow(g_hwnd)) PostMessage(g_hwnd, WM_CLOSE, 0, 0);
+            else PostMessage(hwnd, WM_CLOSE, 0, 0);
+            return 0;
+        }
+        if (PtInRect(&pData->minimizeButtonRect, pt)) {
+            pData->isHoveringMinimize = false;
+            PostMessage(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0);
+            return 0;
+        }
         if (pData->showingAutoUtilsGuide) {
             bool changed = false;
             if (PtInRect(&pData->autoUtilsGuideCloseRect, pt)) {
@@ -33087,10 +33300,6 @@ pData->macrosHoverSteps = false;
                 changed = true;
             }
             if (changed) InvalidateRect(hwnd, NULL, FALSE);
-            return 0;
-        }
-        if (PtInRect(&pData->closeButtonRect, pt)) {
-            PostMessage(hwnd, WM_CLOSE, 0, 0);
             return 0;
         }
         if (pData->startupOverlayVisible) {
@@ -33126,28 +33335,6 @@ pData->macrosHoverSteps = false;
                 startScrollDrag(3, pData->webhookScrollbarRect, pData->webhookScrollOffset, pData->webhookMaxScroll, pData->webhookScrollPage)) return 0;
         }
         MainUI_HandleClick(hwnd, pt, pData);
-        break;
-    }
-    case WM_RBUTTONDOWN:
-    {
-        if (!pData) break;
-        POINT pt = { LOWORD(lParam), HIWORD(lParam) };
-        if (PtInRect(&pData->closeButtonRect, pt))
-        {
-            ShowWindow(hwnd, SW_MINIMIZE);
-            return 0;
-        }
-        break;
-    }
-    case WM_RBUTTONUP:
-    {
-        if (pData) {
-            POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
-            if (PtInRect(&pData->closeButtonRect, pt)) {
-                ShowWindow(hwnd, SW_MINIMIZE);
-                return 0;
-            }
-        }
         break;
     }
     case WM_LBUTTONUP:
@@ -33222,7 +33409,7 @@ pData->macrosHoverSteps = false;
             POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
             ScreenToClient(hwnd, &pt);
             int dragLeft = (pData->activityLogButtonRect.right > pData->activityLogButtonRect.left) ? pData->activityLogButtonRect.right : pData->iconButtonRect.right;
-            int dragRight = (pData->searchButtonRect.right > pData->searchButtonRect.left) ? pData->searchButtonRect.left : pData->closeButtonRect.left;
+            int dragRight = (pData->searchButtonRect.right > pData->searchButtonRect.left) ? pData->searchButtonRect.left : pData->minimizeButtonRect.left;
             RECT dragRect = { dragLeft, 0, dragRight, 30 };
             if (PtInRect(&dragRect, pt)) return HTCAPTION;
         }
@@ -33377,6 +33564,8 @@ pData->macrosHoverSteps = false;
         animateToggle(pData->iCanForgetAnim, g_afkReminderEnabled.load());
         animateToggle(pData->skipActiveAnim, g_skipActiveEnabled.load());
         animateToggle(pData->doNotSleepAnim, g_doNotSleep.load());
+        animateToggle(pData->closeWithRobloxAnim, g_closeWithRoblox.load());
+        animateToggle(pData->skipHomeMenuAnim, g_skipHomeMenu.load());
         animateToggle(pData->autoMuteAnim, g_autoMute.load());
         animateToggle(pData->unmuteOnFocusAnim, g_unmuteOnFocus.load());
         animateToggle(pData->utilsWindowOpacityAnim, IsUtilsWindowOpacityEnabled());
@@ -34714,6 +34903,13 @@ void main_thread(bool arg_tray, bool startAfkOnce)
                         continue;
                     }
 
+                    if (g_skipHomeMenu.load() && IsRobloxWindowOnHomeMenu(w))
+                    {
+                        AddActivityLog(ActivityLogType::Info, L"Skip Home Menu: Roblox is on the home screen, not in a game");
+                        removePendingRetry(w);
+                        continue;
+                    }
+
                     if (retryPass && !isPendingWindow(w)) {
                         uint64_t last = GetWindowLastActivityTick(w);
                         uint64_t intervalMs = (uint64_t)(std::max)(1, g_selectedTime.load()) * 1000ull;
@@ -36040,7 +36236,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         case ID_LINKGITHUB:
         case ID_UPDATE_AVAILABLE:
         {
-            ShellExecute(NULL, L"open", L"https://github.com/Agzes/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
+            ShellExecute(NULL, L"open", L"https://github.com/MrMustyBanana3522/AntiAFK-RBX", NULL, NULL, SW_SHOWNORMAL);
             break;
         }
         case ID_OPEN_ANNOUNCEMENT:
@@ -36393,6 +36589,18 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             g_notificationsDisabled = !g_notificationsDisabled.load();
             SaveSettings();
             CreateTrayMenu(g_isAfkStarted.load());
+            break;
+        case ID_CLOSE_WITH_ROBLOX:
+            g_closeWithRoblox = !g_closeWithRoblox.load();
+            SaveSettings();
+            CreateTrayMenu(g_isAfkStarted.load());
+            if (g_hMainUiWnd && IsWindow(g_hMainUiWnd)) InvalidateRect(g_hMainUiWnd, NULL, TRUE);
+            break;
+        case ID_SKIP_HOME_MENU:
+            g_skipHomeMenu = !g_skipHomeMenu.load();
+            SaveSettings();
+            CreateTrayMenu(g_isAfkStarted.load());
+            if (g_hMainUiWnd && IsWindow(g_hMainUiWnd)) InvalidateRect(g_hMainUiWnd, NULL, TRUE);
             break;
         case ID_UI_KEEP_ON_TOP:
             g_keepWindowOnTop = !g_keepWindowOnTop.load();
@@ -38005,6 +38213,27 @@ case ID_AUTO_RESET:
     case WM_TIMER:
         if (wParam == TRAY_TIP_TIMER) {
             if (g_isAfkStarted.load()) UpdateTrayIcon();
+            {
+                // Close When Roblox Closes: only arms after Roblox has been seen running,
+                // then waits ~10s of continuous absence so rejoins/restarts don't trigger it.
+                static bool s_cwrSawRoblox = false;
+                static int s_cwrGoneTicks = 0;
+                if (g_closeWithRoblox.load()) {
+                    if (!FindAllRobloxProcessIds().empty()) {
+                        s_cwrSawRoblox = true;
+                        s_cwrGoneTicks = 0;
+                    } else if (s_cwrSawRoblox && ++s_cwrGoneTicks >= 10) {
+                        s_cwrSawRoblox = false;
+                        s_cwrGoneTicks = 0;
+                        AddActivityLog(ActivityLogType::Info, L"Roblox closed - exiting (Close When Roblox Closes)");
+                        PostMessage(hwnd, WM_CLOSE, 0, 0);
+                        return 0;
+                    }
+                } else {
+                    s_cwrSawRoblox = false;
+                    s_cwrGoneTicks = 0;
+                }
+            }
             static int s_watchdogTick = 0;
             if (++s_watchdogTick >= 5) {
                 s_watchdogTick = 0;
@@ -38842,6 +39071,8 @@ ApplyAutoRobloxWindowLayout();
         TranslateMessage(&msg);
         DispatchMessage(&msg);
     }
+    // Safety net: if any worker thread fails to stop in time, still make sure the process goes away.
+    std::thread([] { Sleep(8000); TerminateProcess(GetCurrentProcess(), 0); }).detach();
     g_stopThread = true;
     g_macroAbortRequested = true;
     g_cv.notify_all();
