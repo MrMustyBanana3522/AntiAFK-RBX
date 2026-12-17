@@ -34765,6 +34765,24 @@ void main_thread(bool arg_tray, bool startAfkOnce)
                 };
                 if (IsUtilsWindowOpacityEnabled() || g_autoOpacity.load()) RefreshRobloxWindowOpacity(false);
                 if (g_autoGrid.load()) ApplyAutoRobloxWindowLayout();
+                if (!skipActionCycle && g_skipHomeMenu.load())
+                {
+                    std::vector<HWND> homeWins;
+                    bool anyInGame = false;
+                    for (HWND w : wins) {
+                        if (!IsWindow(w) || !GetWindowInstanceSetting_AntiAfk(w)) continue;
+                        if (IsRobloxWindowOnHomeMenu(w)) homeWins.push_back(w);
+                        else { anyInGame = true; break; }
+                    }
+                    if (!anyInGame && !homeWins.empty()) {
+                        for (HWND w : homeWins) {
+                            MarkWindowAction(w);
+                            removePendingRetry(w);
+                        }
+                        AddActivityLog(ActivityLogType::Info, L"Skip Home Menu: Roblox is on the home screen, not in a game");
+                        skipActionCycle = true;
+                    }
+                }
                 if (!skipActionCycle)
                 {
                 bool userSafeWaited = false;
@@ -34906,6 +34924,7 @@ void main_thread(bool arg_tray, bool startAfkOnce)
                     if (g_skipHomeMenu.load() && IsRobloxWindowOnHomeMenu(w))
                     {
                         AddActivityLog(ActivityLogType::Info, L"Skip Home Menu: Roblox is on the home screen, not in a game");
+                        MarkWindowAction(w);
                         removePendingRetry(w);
                         continue;
                     }
