@@ -8,7 +8,7 @@ An unofficial fork of [AntiAFK-RBX](https://github.com/Agzes/AntiAFK-RBX) by Agz
 - Optional **Skip Anti-AFK on Home Menu** setting. It skips anti-AFK actions when the Roblox client is detected on the home screen. If the state cannot be determined, actions continue as usual. Skipped actions appear in the Activity log. Best with one Roblox window.
 - A minimize button. The window close button exits AntiAFK-RBX completely instead of minimizing it to the tray.
 
-Both new settings were added by MustySHH.
+Both new settings were added by MustySHH. Everything else was made by [Agzes](https://github.com/Agzes).
 
 ## Download
 
