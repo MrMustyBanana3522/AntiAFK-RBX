@@ -18,9 +18,11 @@ See [Releases](https://github.com/Musty3522/AntiAFK-RBX/releases) for downloads.
 
 ## Build
 
-Requires Windows and Visual Studio 2026 with the C++ desktop tools (v145).
+Requires Windows and Visual Studio 2026 with the **Desktop development with C++** workload, the **v145** MSVC platform toolset, and a Windows SDK. Open **Developer PowerShell for Visual Studio 2026** at the repository root, then run:
 
-    msbuild AntiAFK-RBX.sln /p:Configuration=Release /p:Platform=x64
+```powershell
+msbuild AntiAFK-RBX.sln /p:Configuration=Release /p:Platform=x64
+```
 
 ## Updates and announcements
 
